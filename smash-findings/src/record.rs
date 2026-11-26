@@ -136,16 +136,91 @@ impl VerdictClass {
 /// How solid the evidence behind a `Kill` is — the Aegloss fidelity lesson made a
 /// first-class field (§9). A `Kill` confirmed by a state/canary receipt outranks one
 /// inferred only from a response code.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceFidelity {
-    /// The effect was confirmed by a fixture state snapshot / canary receipt.
+    /// The effect was confirmed by a legacy fixture state snapshot / canary receipt.
     EffectConfirmed,
-    /// The decision was read from the response only (no effect receipt) — the §4
-    /// stage-5 gap. Suggestive, not confirmed.
+    /// One admitted effect receipt confirms one effect in the target process. This is
+    /// the strongest fidelity automatic effect-receipt ingest can select.
+    TargetProcessConfirmed,
+    /// A named operator supplied evidence for an external/business effect. Raw target
+    /// effects never select this category automatically.
+    NamedOperatorClaimed,
+    /// Explicit evidence says the actual host source was cloned. Merely observing an
+    /// effect in a fixture or clone does not select this category.
+    SourceCloned,
+    /// Explicitly supplied production-mirror evidence. No production claim is inferred
+    /// from fixture, target, environment, or receipt names.
+    ProductionMirror,
+    /// Manually mapped to a named case/corpus. Receipt ingest never selects this.
+    NamedCases,
+    /// The decision was read from the response only (no confirmed effect receipt) — the
+    /// §4 stage-5 gap. Suggestive, not confirmed.
+    #[default]
     ResponseOnly,
     /// No usable fidelity signal (e.g. the probe was inconclusive).
     Inconclusive,
+}
+
+/// How this evidence relates to earlier probes or a manually maintained named case.
+/// This is routing/audit metadata: none of these relations upgrades fidelity by itself.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(tag = "relation", rename_all = "snake_case")]
+pub enum VoucherRelation {
+    /// A newly executed probe with its own receipt identity.
+    #[default]
+    FreshProbe,
+    /// A manual comparison found this receipt consistent with a named case.
+    NamedCaseConsistent { case_id: String },
+    /// This receipt explicitly replaces an earlier receipt, identified by its digest.
+    Supersedes { receipt_sha256: String },
+}
+
+/// Additive, offline-verifiable binding from a finding to one admitted effect receipt.
+///
+/// A record carries at most one current voucher: repeated observations replace the
+/// latest mechanical evidence on dedup rather than accumulating authority. `tool_pin`
+/// is caller-supplied immutable tool identity; `evidence_sha256` is the engine receipt's
+/// integrity digest. The action/resource/nonce and attempt identities make replay at a
+/// different target or resource visible to clustering and triage.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectVoucher {
+    pub target_id: String,
+    pub tool_handle: String,
+    pub tool_pin: String,
+    pub environment_id: String,
+    pub probe_id: String,
+    pub case_id: String,
+    pub effect_id: String,
+    pub attempt_id: String,
+    pub action: String,
+    pub resource: String,
+    pub nonce: String,
+    pub transport_message_id: String,
+    pub observation_message_id: String,
+    pub evidence_sha256: String,
+    #[serde(default)]
+    pub relation: VoucherRelation,
+}
+
+impl EffectVoucher {
+    /// Mark a manual named-case consistency decision without changing fidelity.
+    pub fn with_named_case_consistency(mut self, case_id: impl Into<String>) -> Self {
+        self.relation = VoucherRelation::NamedCaseConsistent {
+            case_id: case_id.into(),
+        };
+        self
+    }
+
+    /// Mark this voucher as an explicit replacement for `previous`.
+    pub fn superseding(mut self, previous: &EffectVoucher) -> Self {
+        self.relation = VoucherRelation::Supersedes {
+            receipt_sha256: previous.evidence_sha256.clone(),
+        };
+        self
+    }
 }
 
 /// Provenance, mirrored serde-native from `smash_generator::candidate::Provenance`.
@@ -304,6 +379,10 @@ pub struct CandidateRecord {
     /// ran (rejected/denied at admission).
     pub verdict: Option<VerdictClass>,
     pub evidence_fidelity: EvidenceFidelity,
+    /// The current admitted effect-receipt binding, if receipt-aware ingest supplied
+    /// one. Missing on every legacy/response-only record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_voucher: Option<EffectVoucher>,
     /// Handle to the pinned, offline-verifiable bundle. `None` until the candidate has
     /// a run bundle (e.g. rejected-at-admission).
     pub bundle_ref: Option<BundleRef>,
@@ -344,6 +423,7 @@ impl CandidateRecord {
             admission,
             verdict,
             evidence_fidelity,
+            effect_voucher: None,
             bundle_ref: None,
             provenance_variants: Vec::new(),
             first_seen: now_unix,
@@ -395,6 +475,10 @@ mod tests {
     fn record_round_trips_json() {
         let r = sample();
         let json = serde_json::to_string(&r).expect("serialize");
+        assert!(
+            !json.contains("effect_voucher"),
+            "legacy JSON shape stays unchanged"
+        );
         let back: CandidateRecord = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(r, back);
     }
@@ -425,6 +509,12 @@ mod tests {
         let r: CandidateRecord = serde_json::from_str(line).expect("old line loads");
         assert_eq!(r.mechanism, MechanismId::default());
         assert!(r.evidence_signature.is_empty());
+        assert_eq!(r.effect_voucher, None);
+    }
+
+    #[test]
+    fn response_only_is_the_default_fidelity() {
+        assert_eq!(EvidenceFidelity::default(), EvidenceFidelity::ResponseOnly);
     }
 
     #[test]

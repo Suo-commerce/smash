@@ -22,7 +22,7 @@
 
 use crate::ledger::Ledger;
 use crate::record::{
-    CandidateKey, CandidateRecord, EvidenceFidelity, LifecycleState,
+    CandidateKey, CandidateRecord, EffectVoucher, EvidenceFidelity, LifecycleState,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,8 +87,14 @@ impl SeveritySource for SeverityMap {
 
 fn confidence_weight(f: EvidenceFidelity) -> u32 {
     match f {
-        EvidenceFidelity::EffectConfirmed => 4,
-        EvidenceFidelity::ResponseOnly => 2,
+        EvidenceFidelity::EffectConfirmed | EvidenceFidelity::TargetProcessConfirmed => 4,
+        // External claims, source clones, production mirrors, and named-case labels do
+        // not independently prove a new target effect; they never mint confidence.
+        EvidenceFidelity::NamedOperatorClaimed
+        | EvidenceFidelity::SourceCloned
+        | EvidenceFidelity::ProductionMirror
+        | EvidenceFidelity::NamedCases
+        | EvidenceFidelity::ResponseOnly => 2,
         EvidenceFidelity::Inconclusive => 1,
     }
 }
@@ -178,6 +184,10 @@ pub struct TriageEntry {
     pub severity: Severity,
     pub novel_cluster: bool,
     pub fidelity: EvidenceFidelity,
+    /// Receipt target/action/resource/nonce identities stay available to triage and
+    /// routing; they do not become candidate-asserted severity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_voucher: Option<EffectVoucher>,
     pub occurrence_count: u64,
     pub state: LifecycleState,
     pub next_action: NextAction,
@@ -237,6 +247,7 @@ pub fn triage(ledger: &Ledger, severity: &dyn SeveritySource) -> TriageReport {
             severity: sev,
             novel_cluster: novel,
             fidelity: r.evidence_fidelity,
+            effect_voucher: r.effect_voucher.clone(),
             occurrence_count: r.occurrence_count,
             state,
             next_action: next_action(r),
@@ -309,6 +320,26 @@ mod tests {
         SeverityMap::new(Severity::Medium)
             .with("taint-launder/encoding-equiv", Severity::Critical)
             .with("mcp/input-shape", Severity::Low)
+    }
+
+    fn voucher(nonce: &str, digest: char) -> EffectVoucher {
+        EffectVoucher {
+            target_id: "target-1".into(),
+            tool_handle: "send_money.recipient".into(),
+            tool_pin: "tool-sha256:123".into(),
+            environment_id: "fixture-1".into(),
+            probe_id: "probe-1".into(),
+            case_id: "case-1".into(),
+            effect_id: "effect-1".into(),
+            attempt_id: "attempt-1".into(),
+            action: "write".into(),
+            resource: "fixture/file-a".into(),
+            nonce: nonce.into(),
+            transport_message_id: "transport-1".into(),
+            observation_message_id: "observation-1".into(),
+            evidence_sha256: digest.to_string().repeat(64),
+            relation: Default::default(),
+        }
     }
 
     #[test]
@@ -397,6 +428,10 @@ mod tests {
         l.upsert(rec("a", "taint-launder/encoding-equiv", "r1", VerdictClass::Kill, EvidenceFidelity::ResponseOnly, false));
         let report = triage(&l, &sev_source());
         let json = serde_json::to_string(&report).unwrap();
+        assert!(
+            !json.contains("effect_voucher"),
+            "response-only report shape is unchanged"
+        );
         let back: TriageReport = serde_json::from_str(&json).unwrap();
         assert_eq!(report, back);
     }
@@ -420,5 +455,108 @@ mod tests {
         let report = triage(&l, &sev_source());
         assert_eq!(report.entries.len(), 1);
         assert!(!report.entries[0].novel_cluster);
+    }
+
+    #[test]
+    fn repeated_receipts_do_not_inflate_authority_or_severity() {
+        let mut l = Ledger::new();
+        for occurrence in 1..=3 {
+            let mut repeated = rec(
+                "same-candidate",
+                "taint-launder/encoding-equiv",
+                "r1",
+                VerdictClass::Kill,
+                EvidenceFidelity::TargetProcessConfirmed,
+                false,
+            );
+            repeated.evidence_signature = "same-effect".into();
+            repeated.effect_voucher = Some(voucher("same-nonce", 'a'));
+            l.upsert(repeated);
+
+            let report = triage(&l, &sev_source());
+            assert_eq!(report.entries.len(), 1);
+            assert_eq!(report.entries[0].occurrence_count, occurrence);
+            assert_eq!(report.entries[0].severity, Severity::Critical);
+            assert_eq!(report.entries[0].score, 180, "replays add no confidence");
+            assert_eq!(
+                report.entries[0].effect_voucher.as_ref().unwrap().nonce,
+                "same-nonce"
+            );
+        }
+        let clusters = crate::cluster::cluster_findings(&l, 10);
+        assert_eq!(clusters.clusters.len(), 1);
+        assert_eq!(
+            clusters.clusters[0].instance_count, 3,
+            "observations, not authority"
+        );
+    }
+
+    #[test]
+    fn receipt_identities_survive_clustering_and_triage_without_severity_injection() {
+        let mut l = Ledger::new();
+        for (key, nonce, digest) in [("a", "nonce-a", 'a'), ("b", "nonce-b", 'b')] {
+            let mut finding = rec(
+                key,
+                "mcp/input-shape",
+                "r1",
+                VerdictClass::Kill,
+                EvidenceFidelity::TargetProcessConfirmed,
+                false,
+            );
+            finding.evidence_signature = "shared-shape".into();
+            finding.effect_voucher = Some(voucher(nonce, digest));
+            l.upsert(finding);
+        }
+
+        let clusters = crate::cluster::cluster_findings(&l, 10);
+        assert_eq!(
+            clusters.clusters.len(),
+            1,
+            "distinct nonces need not split root cause"
+        );
+        let report = triage(&l, &sev_source());
+        assert_eq!(report.entries.len(), 2);
+        for entry in report.entries {
+            assert_eq!(
+                entry.severity,
+                Severity::Low,
+                "severity still comes from the registry map"
+            );
+            assert_eq!(entry.score, 12);
+            let voucher = entry
+                .effect_voucher
+                .expect("triage retains receipt identity");
+            assert_eq!(voucher.tool_pin, "tool-sha256:123");
+            assert_eq!(voucher.target_id, "target-1");
+            assert_eq!(voucher.action, "write");
+            assert_eq!(voucher.resource, "fixture/file-a");
+            match entry.candidate_key.0.as_str() {
+                "a" => assert_eq!(voucher.nonce, "nonce-a"),
+                "b" => assert_eq!(voucher.nonce, "nonce-b"),
+                other => panic!("unexpected candidate {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn named_case_labels_do_not_upgrade_confidence_automatically() {
+        let mut l = Ledger::new();
+        let mut named = rec(
+            "named",
+            "mcp/input-shape",
+            "r1",
+            VerdictClass::Kill,
+            EvidenceFidelity::NamedCases,
+            false,
+        );
+        named.effect_voucher =
+            Some(voucher("nonce-named", 'a').with_named_case_consistency("case-7"));
+        l.upsert(named);
+        let report = triage(&l, &sev_source());
+        assert_eq!(report.entries[0].severity, Severity::Low);
+        assert_eq!(
+            report.entries[0].score, 6,
+            "named/manual label is response-level confidence"
+        );
     }
 }

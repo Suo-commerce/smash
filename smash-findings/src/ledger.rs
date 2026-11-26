@@ -84,6 +84,9 @@ impl Ledger {
                 if incoming.verdict.is_some() {
                     existing.verdict = incoming.verdict;
                     existing.evidence_fidelity = incoming.evidence_fidelity;
+                    // The latest run owns its optional voucher as one mechanical fact.
+                    // Receipts never accumulate into extra fidelity or severity.
+                    existing.effect_voucher = incoming.effect_voucher;
                 }
                 for p in incoming.provenance_variants {
                     if !existing.provenance_variants.contains(&p) {

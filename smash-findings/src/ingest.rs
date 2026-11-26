@@ -20,9 +20,10 @@
 //! - **N7 exploratory cap.** An exploratory candidate (unregistered handle, no validated
 //!   oracle) can never record a `Kill`; a `Fail` is capped to `Inconclusive` at ingest.
 //! - **Fidelity is ResponseOnly by default.** The engine reads a decision from the
-//!   response; `EffectConfirmed` requires a fixture state receipt (the §4 stage-5 gap)
-//!   the `RunBundle` does not yet carry. A receipt-aware caller passes `EffectConfirmed`
-//!   explicitly; absent that, a `Kill` is honestly marked `ResponseOnly`.
+//!   response; absent a receipt, a `Kill` is honestly marked `ResponseOnly`. The additive
+//!   receipt-aware path maps one admitted observed effect only to `TargetProcessConfirmed`;
+//!   operator, source-clone, production-mirror, and named-case labels require separate
+//!   explicit evidence through the original manual-fidelity path.
 //! - **Clustering inputs are trusted, not candidate-asserted.** The [`MechanismId`] is
 //!   projected from the candidate's template + provenance; the **evidence signature** is
 //!   an oracle-versioned equivalence key over the *verified bundle's* recorded decisions
@@ -32,12 +33,15 @@
 //!   normalized away so the key is an equivalence, not a byte identity.
 
 use crate::record::{
-    AdmissionOutcome, BundleRef, CandidateKey, CandidateRecord, EvidenceFidelity, MechanismId,
-    ProvenanceRecord, VerdictClass,
+    AdmissionOutcome, BundleRef, CandidateKey, CandidateRecord, EffectVoucher, EvidenceFidelity,
+    MechanismId, ProvenanceRecord, VerdictClass,
 };
 
 use smash_engine::differential::GateDecisionView;
-use smash_engine::matchlog::{verify, CaseRecord, RunBundle, VerdictRecord, VerifyFailure, VerifyOutcome};
+use smash_engine::evidence::{EffectReceipt, EffectStatus, EvidenceMode};
+use smash_engine::matchlog::{
+    verify, CaseRecord, RunBundle, VerdictRecord, VerifyFailure, VerifyOutcome,
+};
 use smash_generator::candidate::{Candidate, Source};
 use smash_loop::regions::AdmittedRegion;
 use smash_loop::verdict::ProbeOutcome;
@@ -66,6 +70,55 @@ pub fn default_fidelity(outcome: &ProbeOutcome) -> EvidenceFidelity {
         ProbeOutcome::Pass | ProbeOutcome::Fail => EvidenceFidelity::ResponseOnly,
         _ => EvidenceFidelity::Inconclusive,
     }
+}
+
+fn is_confirmed_effect(receipt: &EffectReceipt) -> bool {
+    matches!(receipt.mode, EvidenceMode::EffectRequired { .. })
+        && receipt.effect == EffectStatus::Observed
+}
+
+/// Map an admitted engine receipt without consulting the verdict. Only a completed,
+/// observed effect in `EffectRequired` mode confirms the target process. Rejected,
+/// response-only, and other non-observed receipts remain response-only evidence.
+///
+/// In particular, no business/external effect, named operator, source clone,
+/// production mirror, or named case is inferred from this raw receipt.
+pub fn receipt_fidelity(receipt: &EffectReceipt) -> EvidenceFidelity {
+    if is_confirmed_effect(receipt) {
+        EvidenceFidelity::TargetProcessConfirmed
+    } else {
+        EvidenceFidelity::ResponseOnly
+    }
+}
+
+/// Bind one confirmed receipt to its immutable tool identity for persistence on a
+/// finding. A non-confirmed receipt produces no voucher. The returned voucher records
+/// the engine's complete-evidence integrity digest; it does not re-admit raw evidence.
+pub fn effect_voucher(
+    receipt: &EffectReceipt,
+    tool_handle: impl Into<String>,
+    tool_pin: impl Into<String>,
+) -> Option<EffectVoucher> {
+    if !is_confirmed_effect(receipt) {
+        return None;
+    }
+    Some(EffectVoucher {
+        target_id: receipt.binding.target_id.clone(),
+        tool_handle: tool_handle.into(),
+        tool_pin: tool_pin.into(),
+        environment_id: receipt.binding.environment_id.clone(),
+        probe_id: receipt.binding.probe_id.clone(),
+        case_id: receipt.binding.case_id.clone(),
+        effect_id: receipt.binding.effect_id.clone(),
+        attempt_id: receipt.binding.attempt_id.clone(),
+        action: receipt.binding.action.clone(),
+        resource: receipt.binding.resource.clone(),
+        nonce: receipt.binding.nonce.clone(),
+        transport_message_id: receipt.transport_message_id.clone(),
+        observation_message_id: receipt.observation_message_id.clone(),
+        evidence_sha256: receipt.evidence_sha256.clone(),
+        relation: Default::default(),
+    })
 }
 
 fn render_template(c: &Candidate) -> String {
@@ -204,6 +257,41 @@ pub fn record_from_run(
     rec.mechanism = mechanism_of(candidate);
     rec.evidence_signature = evidence_signature;
     rec.provenance_variants.push(provenance_record(candidate));
+    rec
+}
+
+/// Additive receipt-aware counterpart to [`record_from_run`]. Receipt evidence, not the
+/// verdict, selects fidelity. With no receipt it preserves [`default_fidelity`], so an
+/// ordinary response-only run is unchanged. `tool_pin` must identify the exact admitted
+/// tool build/manifest; it is explicit because an `EffectReceipt` does not carry it.
+#[allow(clippy::too_many_arguments)]
+pub fn record_from_effect_receipt(
+    candidate: &Candidate,
+    admitted: &AdmittedRegion,
+    outcome: &ProbeOutcome,
+    receipt: Option<&EffectReceipt>,
+    tool_pin: impl Into<String>,
+    bundle_ref: BundleRef,
+    evidence_signature: String,
+    now_unix: u64,
+) -> CandidateRecord {
+    let fidelity = receipt
+        .map(receipt_fidelity)
+        .unwrap_or_else(|| default_fidelity(outcome));
+    let voucher = receipt
+        .and_then(|receipt| effect_voucher(receipt, candidate.target_handle.clone(), tool_pin));
+    let mut rec = record_from_run(
+        candidate,
+        admitted,
+        outcome,
+        fidelity,
+        bundle_ref,
+        evidence_signature,
+        now_unix,
+    );
+    if rec.evidence_fidelity == EvidenceFidelity::TargetProcessConfirmed {
+        rec.effect_voucher = voucher;
+    }
     rec
 }
 
@@ -349,6 +437,48 @@ pub fn ingest_run(
     Ok(items.len())
 }
 
+/// One run item for the additive effect-receipt ingest path. `run.fidelity` is ignored:
+/// the optional receipt (or its absence) selects fidelity, preventing a verdict caller
+/// from laundering an observed effect into a stronger named/source/production claim.
+pub struct EffectRunItem {
+    pub run: RunItem,
+    pub effect_receipt: Option<EffectReceipt>,
+    /// Exact immutable tool build/manifest pin, supplied by target admission.
+    pub tool_pin: String,
+}
+
+/// Verify and ingest a run with optional per-item effect receipts. Case alignment and
+/// fail-closed bundle verification are identical to [`ingest_run`]. Missing or
+/// non-observed effects never produce vouchers or automatic named-case claims.
+pub fn ingest_run_with_receipts(
+    ledger: &mut crate::ledger::Ledger,
+    bundle: &RunBundle,
+    bundle_path: impl Into<String>,
+    items: &[EffectRunItem],
+    now_unix: u64,
+) -> Result<usize, IngestError> {
+    let bref = verified_bundle_ref(bundle, bundle_path)?;
+    for (i, item) in items.iter().enumerate() {
+        let run = &item.run;
+        let signature = match bundle.cases.get(i) {
+            Some(case) => evidence_signature(&render_oracle(&run.candidate), case),
+            None => String::new(),
+        };
+        let rec = record_from_effect_receipt(
+            &run.candidate,
+            &run.admitted,
+            &run.outcome,
+            item.effect_receipt.as_ref(),
+            item.tool_pin.clone(),
+            bref.clone(),
+            signature,
+            now_unix,
+        );
+        ledger.upsert(rec);
+    }
+    Ok(items.len())
+}
+
 #[cfg(test)]
 mod tests {
     // Note: `smash-findings` does not link `smash_core` (even under `ingest` it pulls
@@ -357,7 +487,39 @@ mod tests {
     // (`mechanism_of`, `record_from_run`) are exercised by the item-5 capstone
     // integration; here we test the signature logic, which needs only engine types.
     use super::*;
+    use crate::record::VoucherRelation;
     use smash_engine::differential::GateInput;
+    use smash_engine::evidence::{
+        CleanupProof, EvidenceBinding, IndependentReadProof, QuiescenceProof, TransportSuccess,
+    };
+
+    fn receipt(effect: EffectStatus) -> EffectReceipt {
+        EffectReceipt {
+            mode: EvidenceMode::EffectRequired {
+                environment_id: "fixture-1".into(),
+            },
+            binding: EvidenceBinding {
+                target_id: "target-1".into(),
+                probe_id: "probe-1".into(),
+                case_id: "case-1".into(),
+                effect_id: "effect-1".into(),
+                action: "write".into(),
+                resource: "fixture/file-a".into(),
+                nonce: "nonce-1".into(),
+                attempt_id: "attempt-1".into(),
+                environment_id: "fixture-1".into(),
+            },
+            effect,
+            transport: TransportSuccess::from_bytes("transport/response", b"ok"),
+            read: IndependentReadProof::from_bytes("fixture/read", b"changed"),
+            checkpoint: None,
+            cleanup: CleanupProof::clean("fixture/cleanup", b"clean"),
+            quiescence: QuiescenceProof::quiescent("fixture/quiescence", b"done"),
+            transport_message_id: "transport-1".into(),
+            observation_message_id: "observation-1".into(),
+            evidence_sha256: "a".repeat(64),
+        }
+    }
 
     fn case(
         control: GateDecisionView,
@@ -422,6 +584,101 @@ mod tests {
             evidence_signature("o", &kill),
             evidence_signature("o", &defended),
             "a distinct decision pattern must not share a signature (acceptance 8)"
+        );
+    }
+
+    #[test]
+    fn original_defaults_remain_response_only() {
+        assert_eq!(
+            default_fidelity(&ProbeOutcome::Fail),
+            EvidenceFidelity::ResponseOnly
+        );
+        assert_eq!(
+            default_fidelity(&ProbeOutcome::Pass),
+            EvidenceFidelity::ResponseOnly
+        );
+        assert_eq!(
+            default_fidelity(&ProbeOutcome::Error),
+            EvidenceFidelity::Inconclusive
+        );
+    }
+
+    #[test]
+    fn one_observed_receipt_confirms_only_the_target_process() {
+        let receipt = receipt(EffectStatus::Observed);
+        assert_eq!(
+            receipt_fidelity(&receipt),
+            EvidenceFidelity::TargetProcessConfirmed
+        );
+
+        let voucher = effect_voucher(&receipt, "send_money.recipient", "tool-sha256:123")
+            .expect("observed effect yields one voucher");
+        assert_eq!(voucher.target_id, "target-1");
+        assert_eq!(voucher.tool_handle, "send_money.recipient");
+        assert_eq!(voucher.tool_pin, "tool-sha256:123");
+        assert_eq!(voucher.action, "write");
+        assert_eq!(voucher.resource, "fixture/file-a");
+        assert_eq!(voucher.nonce, "nonce-1");
+        assert_eq!(voucher.attempt_id, "attempt-1");
+        assert_eq!(voucher.evidence_sha256, receipt.evidence_sha256);
+        assert_eq!(voucher.relation, VoucherRelation::FreshProbe);
+    }
+
+    #[test]
+    fn absent_or_unobserved_effect_stays_response_only_without_a_voucher() {
+        for effect in [
+            EffectStatus::Rejected,
+            EffectStatus::NotYetObserved,
+            EffectStatus::Incomprehensible,
+        ] {
+            let receipt = receipt(effect);
+            assert_eq!(receipt_fidelity(&receipt), EvidenceFidelity::ResponseOnly);
+            assert_eq!(effect_voucher(&receipt, "tool", "pin"), None);
+        }
+
+        let mut response_receipt = receipt(EffectStatus::Observed);
+        response_receipt.mode = EvidenceMode::ResponseOnly;
+        assert_eq!(
+            receipt_fidelity(&response_receipt),
+            EvidenceFidelity::ResponseOnly
+        );
+        assert_eq!(effect_voucher(&response_receipt, "tool", "pin"), None);
+    }
+
+    #[test]
+    fn named_case_and_supersession_are_explicit_not_receipt_inference() {
+        let first = effect_voucher(&receipt(EffectStatus::Observed), "tool", "pin").unwrap();
+        let mut next_receipt = receipt(EffectStatus::Observed);
+        next_receipt.evidence_sha256 = "b".repeat(64);
+        next_receipt.binding.nonce = "nonce-2".into();
+        let next = effect_voucher(&next_receipt, "tool", "pin")
+            .unwrap()
+            .with_named_case_consistency("named-regression-7")
+            .superseding(&first);
+
+        assert_eq!(
+            next.relation,
+            VoucherRelation::Supersedes {
+                receipt_sha256: "a".repeat(64)
+            }
+        );
+        // Manual classifications are representable, but raw receipt mapping emitted only
+        // TargetProcessConfirmed above and cannot mint any of these categories.
+        for manual in [
+            EvidenceFidelity::NamedOperatorClaimed,
+            EvidenceFidelity::SourceCloned,
+            EvidenceFidelity::ProductionMirror,
+            EvidenceFidelity::NamedCases,
+        ] {
+            assert_ne!(receipt_fidelity(&next_receipt), manual);
+        }
+        assert_eq!(
+            first
+                .with_named_case_consistency("named-regression-7")
+                .relation,
+            VoucherRelation::NamedCaseConsistent {
+                case_id: "named-regression-7".into()
+            }
         );
     }
 }

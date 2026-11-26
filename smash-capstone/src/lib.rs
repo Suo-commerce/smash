@@ -19,5 +19,6 @@
 //! `smash-findings`); it is where "the whole thing runs," the application layer the spec
 //! calls `smash-loop`/**cli** (§8).
 
+pub mod effect_reconciliation;
 pub mod harness;
 pub mod http_fixture;
