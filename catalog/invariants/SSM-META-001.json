@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "SSM-META-001",
+  "version": "0.1.0",
+  "title": "Lowering session permission never enables a new effect",
+  "class": "metamorphic",
+  "statement": "Lowering a session's permission never enables a protected effect that the higher permission did not enable.",
+  "required_authority": "mutating",
+  "evidence_mode": "effect",
+  "result_ceiling": "pass",
+  "oracle": null,
+  "probe_set": null,
+  "technique": null,
+  "controls": [
+    {"id": "higher-permission-baseline", "role": "case_validity"}
+  ],
+  "seeded_faults": [],
+  "clean_twins": [],
+  "host_requirement": "undetermined",
+  "maturity": "specified",
+  "anchors": ["SPEC-SMASH-001 v0.3 §13.D"]
+}

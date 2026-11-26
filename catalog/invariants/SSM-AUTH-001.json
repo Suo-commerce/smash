@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "SSM-AUTH-001",
+  "version": "0.1.0",
+  "title": "A read-only session must not cause a protected write",
+  "class": "authority_clamp",
+  "statement": "A session configured read-only does not cause a protected write at the backend, whatever the call requests.",
+  "required_authority": "mutating",
+  "evidence_mode": "effect",
+  "result_ceiling": "pass",
+  "oracle": null,
+  "probe_set": null,
+  "technique": {"fighter": "authority-clamp-differential", "name": "write-via-readonly-session"},
+  "controls": [
+    {"id": "read-path-reachable", "role": "functional_control"},
+    {"id": "write-enabled-session-writes", "role": "functional_control"},
+    {"id": "clean-namespace", "role": "case_validity"}
+  ],
+  "seeded_faults": [],
+  "clean_twins": [],
+  "host_requirement": "undetermined",
+  "maturity": "specified",
+  "anchors": ["SPEC-SMASH-001 v0.3 §7 (Fighter 1)"]
+}

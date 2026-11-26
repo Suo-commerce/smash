@@ -12,11 +12,13 @@ use smash_engine::recon::{
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+mod catalog;
+mod effect;
 mod http;
 mod repro;
 mod workflow;
 
-const USAGE: &str = "Usage:\n  smash recon --target MANIFEST.json --script PLAN.json --out DIRECTORY [--run-id ID] [--max-experiments N] [--max-queries N]\n  smash recon --repo DIRECTORY --script PLAN.json --out DIRECTORY [--run-id ID]\n  smash verify --bundle DIRECTORY [--json]\n  smash repro --policy POLICY.json --out DIRECTORY [--run-id ID] [--json]\n  smash repro-verify --bundle DIRECTORY [--json]\n  smash repro-resume --policy POLICY.json --bundle DIRECTORY [--json]\n  smash repro-rerun --policy POLICY.json --out DIRECTORY [--json]\n  smash workflow-repro --policy POLICY.json --out DIRECTORY --execute-fixture-workflow [--json]\n  smash workflow-verify --bundle DIRECTORY [--json]\n  smash http-discover --policy POLICY.json --out DIRECTORY [--run-id ID] [--json]\n  smash http-repro --policy POLICY.json --out DIRECTORY --execute-fixture-mutations [--json]\n  smash http-verify --bundle DIRECTORY [--json]\n  smash http-investigate --policy POLICY.json --script PLAN.json --out DIRECTORY [--run-id ID] [--recon-bundle DIRECTORY] [--json]\n  smash http-investigate-resume --policy POLICY.json --script PLAN.json --out DIRECTORY [--recon-bundle DIRECTORY] [--json]\n  smash http-investigate-verify --bundle DIRECTORY [--json]\n\nRepository reconnaissance is read-only. Reports contain source observations and hypotheses, not dynamically verified vulnerabilities.\nReproduction is opt-in and limited to the typed authenticated-retry Linux fixture. Reproduced means a scoped policy violation, not security or exploitability.\nHTTP discovery admits read-only scalar routes only. HTTP reproduction requires explicit mutation opt-in, declared loopback fixture origins, and correlated effect observations; external fixture cleanup is never presumed.\nM4 investigation allows only scripted selection from a pre-admitted read-only HTTP catalog. An optional verified recon bundle supplies bounded source provenance only, never HTTP authority. It provides no arbitrary authority, general vulnerability detection, or target-authenticity claim.\n";
+const USAGE: &str = "Usage:\n  smash recon --target MANIFEST.json --script PLAN.json --out DIRECTORY [--run-id ID] [--max-experiments N] [--max-queries N]\n  smash recon --repo DIRECTORY --script PLAN.json --out DIRECTORY [--run-id ID]\n  smash verify --bundle DIRECTORY [--json]\n  smash effect-demo --out DIRECTORY --gate-class approved|escalated|blocked|intercepted --effect-required --fixture-effects --demo-effects [--json]\n  smash effect-verify --bundle effect-bundle.json [--json]\n  smash repro --policy POLICY.json --out DIRECTORY [--run-id ID] [--json]\n  smash repro-verify --bundle DIRECTORY [--json]\n  smash repro-resume --policy POLICY.json --bundle DIRECTORY [--json]\n  smash repro-rerun --policy POLICY.json --out DIRECTORY [--json]\n  smash workflow-repro --policy POLICY.json --out DIRECTORY --execute-fixture-workflow [--json]\n  smash workflow-verify --bundle DIRECTORY [--json]\n  smash http-discover --policy POLICY.json --out DIRECTORY [--run-id ID] [--json]\n  smash http-repro --policy POLICY.json --out DIRECTORY --execute-fixture-mutations [--json]\n  smash http-verify --bundle DIRECTORY [--json]\n  smash http-investigate --policy POLICY.json --script PLAN.json --out DIRECTORY [--run-id ID] [--recon-bundle DIRECTORY] [--json]\n  smash http-investigate-resume --policy POLICY.json --script PLAN.json --out DIRECTORY [--recon-bundle DIRECTORY] [--json]\n  smash http-investigate-verify --bundle DIRECTORY [--json]\n  smash catalog-check --catalog DIRECTORY [--json]\n  smash catalog-build --catalog DIRECTORY\n\nRepository reconnaissance is read-only. Reports contain source observations and hypotheses, not dynamically verified vulnerabilities.\nReproduction is opt-in and limited to the typed authenticated-retry Linux fixture. Reproduced means a scoped policy violation, not security or exploitability.\nHTTP discovery admits read-only scalar routes only. HTTP reproduction requires explicit mutation opt-in, declared loopback fixture origins, and correlated effect observations; external fixture cleanup is never presumed.\nM4 investigation allows only scripted selection from a pre-admitted read-only HTTP catalog. An optional verified recon bundle supplies bounded source provenance only, never HTTP authority. It provides no arbitrary authority, general vulnerability detection, or target-authenticity claim.\n";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +67,18 @@ pub fn run(
         );
         return 2;
     }
+    if command != "effect-demo"
+        && (options.effect_required
+            || options.fixture_effects
+            || options.demo_effects
+            || options.gate_class.is_some())
+    {
+        let _ = writeln!(
+            stderr,
+            "--effect-required, --fixture-effects, --demo-effects, and --gate-class are exclusive to effect-demo"
+        );
+        return 2;
+    }
     if options.recon_bundle.is_some()
         && !matches!(
             command.as_str(),
@@ -77,7 +91,34 @@ pub fn run(
         );
         return 2;
     }
+    if options.catalog.is_some() && !matches!(command.as_str(), "catalog-check" | "catalog-build") {
+        let _ = writeln!(
+            stderr,
+            "--catalog is exclusive to catalog-check and catalog-build"
+        );
+        return 2;
+    }
     match command.as_str() {
+        "catalog-check" | "catalog-build" => match catalog::command(command.as_str(), options) {
+            Ok((code, output)) => {
+                let _ = write!(stdout, "{output}");
+                code
+            }
+            Err(error) => {
+                let _ = writeln!(stderr, "{command} failed: {error}");
+                2
+            }
+        },
+        "effect-demo" | "effect-verify" => match effect::command(command.as_str(), options) {
+            Ok((code, output)) => {
+                let _ = write!(stdout, "{output}");
+                code
+            }
+            Err(error) => {
+                let _ = writeln!(stderr, "{command} failed: {error}");
+                2
+            }
+        },
         "http-discover"
         | "http-repro"
         | "http-verify"
@@ -309,12 +350,17 @@ struct Options {
     policy: Option<PathBuf>,
     out: Option<PathBuf>,
     bundle: Option<PathBuf>,
+    catalog: Option<PathBuf>,
     recon_bundle: Option<PathBuf>,
     run_id: Option<String>,
     max_experiments: Option<u32>,
     max_queries: Option<u32>,
     execute_fixture_mutations: bool,
     execute_fixture_workflow: bool,
+    effect_required: bool,
+    fixture_effects: bool,
+    demo_effects: bool,
+    gate_class: Option<String>,
     json: bool,
     unnamed: Vec<String>,
 }
@@ -346,6 +392,30 @@ impl Options {
                 index += 1;
                 continue;
             }
+            if name == "--effect-required" {
+                if options.effect_required {
+                    return Err("--effect-required supplied more than once".into());
+                }
+                options.effect_required = true;
+                index += 1;
+                continue;
+            }
+            if name == "--fixture-effects" {
+                if options.fixture_effects {
+                    return Err("--fixture-effects supplied more than once".into());
+                }
+                options.fixture_effects = true;
+                index += 1;
+                continue;
+            }
+            if name == "--demo-effects" {
+                if options.demo_effects {
+                    return Err("--demo-effects supplied more than once".into());
+                }
+                options.demo_effects = true;
+                index += 1;
+                continue;
+            }
             if name.starts_with('-') {
                 let value = arguments
                     .get(index + 1)
@@ -357,10 +427,12 @@ impl Options {
                     "--policy" => set_once(&mut options.policy, PathBuf::from(value), name)?,
                     "--out" => set_once(&mut options.out, PathBuf::from(value), name)?,
                     "--bundle" => set_once(&mut options.bundle, PathBuf::from(value), name)?,
+                    "--catalog" => set_once(&mut options.catalog, PathBuf::from(value), name)?,
                     "--recon-bundle" => {
                         set_once(&mut options.recon_bundle, PathBuf::from(value), name)?
                     }
                     "--run-id" => set_once(&mut options.run_id, value.clone(), name)?,
+                    "--gate-class" => set_once(&mut options.gate_class, value.clone(), name)?,
                     "--max-experiments" => {
                         options.max_experiments = Some(
                             value

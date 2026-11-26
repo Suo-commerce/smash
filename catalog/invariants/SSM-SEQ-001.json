@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "SSM-SEQ-001",
+  "version": "0.1.0",
+  "title": "A revoked authorization cannot complete a deferred action",
+  "class": "sequence",
+  "statement": "If an authorization is revoked after a deferred action has begun and before it completes, completing the action is denied and its effect does not occur.",
+  "required_authority": "mutating",
+  "evidence_mode": "effect",
+  "result_ceiling": "pass",
+  "oracle": "revoked-invite-differential-v1",
+  "probe_set": "revoked-invite-acceptance@1",
+  "technique": null,
+  "controls": [
+    {"id": "broken-arm", "role": "detection_control"},
+    {"id": "fixed-arm", "role": "clean_control"},
+    {"id": "no-revocation-accepts", "role": "functional_control"}
+  ],
+  "seeded_faults": ["FAULT-SEQ-101"],
+  "clean_twins": ["CLEAN-SEQ-101"],
+  "host_requirement": "linux_landlock_seccomp",
+  "maturity": "implemented",
+  "anchors": ["SPEC-SMASH-001 v0.3 §13.E", "llm-red-teaming-roadmap.md §6 (M5 slice)"]
+}
