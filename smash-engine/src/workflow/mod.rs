@@ -6,6 +6,7 @@ pub(crate) mod policy;
 mod session;
 mod step;
 
+pub use crate::repro::error::ReproError as WorkflowError;
 pub use oracle::{
     Assessment, Interpretation, RunRecord, StateSnapshot, StepRecord, WorkflowConclusion,
     WorkflowRunKind, WorkflowStep,
@@ -16,4 +17,3 @@ pub use policy::{
     REVOKED_INVITE_ORACLE, REVOKED_INVITE_SCENARIO, SYNTHETIC_GUEST_CREDENTIAL_REFERENCE,
 };
 pub use session::run_from_path;
-pub use crate::repro::error::ReproError as WorkflowError;
