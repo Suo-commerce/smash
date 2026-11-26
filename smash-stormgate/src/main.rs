@@ -4,7 +4,7 @@
 //! Two modes:
 //!
 //!   # run the fighters and write a bundle to ./smash-runs/<run-id>.json
-//!   STORMLOCK_PATH=/srv/oc-projects/stormlock cargo run -p smash-stormgate
+//!   STORMLOCK_PATH=/path/to/stormlock cargo run -p smash-stormgate
 //!
 //!   # verify a previously written bundle offline (no gate, no network)
 //!   cargo run -p smash-stormgate -- verify smash-runs/<run-id>.json
@@ -85,9 +85,12 @@ fn sanitize(s: &str) -> String {
 }
 
 fn run_mode() -> i32 {
-    let stormlock =
-        std::env::var("STORMLOCK_PATH").unwrap_or_else(|_| "/srv/oc-projects/stormlock".to_string());
-    let build = provenance::gate_build(&stormlock);
+    let Some(stormlock) = std::env::var_os("STORMLOCK_PATH") else {
+        eprintln!("STORMLOCK_PATH must name the Stormlock checkout used to build this target pack");
+        return 3;
+    };
+    let stormlock = PathBuf::from(stormlock);
+    let build = provenance::gate_build(&stormlock.to_string_lossy());
 
     println!("── smash-stormgate · F-B evaluate() differential ────────────");
     println!("gate build : {build}");
