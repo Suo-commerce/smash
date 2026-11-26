@@ -315,7 +315,7 @@ fn route(
             if head.headers.get("authorization").map(String::as_str) != Some(CREDENTIAL) {
                 return failure(401, "Unauthorized");
             }
-            if head.headers.get("content-type").map_or(true, |value| {
+            if head.headers.get("content-type").is_none_or(|value| {
                 !value.eq_ignore_ascii_case("application/json")
             }) {
                 return failure(415, "Unsupported Media Type");

@@ -106,7 +106,7 @@ impl HttpCampaignPolicy {
                 .ok_or_else(|| HttpCampaignError("plan selects an unadmitted route".into()))?;
             if case.call.arguments.len() != route.required_fields().len()
                 || case.call.arguments.iter().any(|(name, value)| {
-                    route.required_fields().get(name).map_or(true, |limit| {
+                    route.required_fields().get(name).is_none_or(|limit| {
                         value.is_empty() || value.len() > limit.max_utf8_bytes
                     })
                 })

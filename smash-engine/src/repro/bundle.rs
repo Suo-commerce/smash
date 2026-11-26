@@ -666,7 +666,7 @@ fn verify_journal(record: &ControlRecord) -> Result<(), ReproError> {
         .all(|pair| pair[0].output_bytes <= pair[1].output_bytes);
     if !monotonic
         || last.state != record.output.end.state
-        || last.terminal != !record.output.end.unresolved
+        || last.terminal == record.output.end.unresolved
         || last.output_bytes != record.output.resource_output
     {
         return Err(ReproError::Policy("terminal checkpoint mismatch".into()));

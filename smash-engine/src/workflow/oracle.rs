@@ -331,7 +331,7 @@ pub fn assess(
             states_match &= result.state == expected
                 && previous
                     .as_ref()
-                    .map_or(true, |prior| prior.sequence + 1 == result.state.sequence)
+                    .is_none_or(|prior| prior.sequence + 1 == result.state.sequence)
                 && result.membership_observed == expected.guest_is_member;
             let expected_action = match expected_operation {
                 WorkflowStep::CompleteAcceptance | WorkflowStep::ObserveMembership => Some(
