@@ -227,11 +227,17 @@ pub struct CatalogIndex {
 #[derive(Debug, Clone)]
 pub struct Catalog {
     index: CatalogIndex,
+    entries: Vec<CatalogEntry>,
 }
 
 impl Catalog {
     pub fn index(&self) -> CatalogIndex {
         self.index.clone()
+    }
+
+    /// Return the validated entries in ascending ID order.
+    pub fn entries(&self) -> &[CatalogEntry] {
+        &self.entries
     }
 }
 
@@ -675,6 +681,10 @@ pub fn load(dir: &Path) -> Result<Catalog, Vec<CatalogFailure>> {
             counts,
             entries,
         },
+        entries: parsed_entries
+            .into_iter()
+            .map(|parsed| parsed.entry)
+            .collect(),
     })
 }
 
@@ -845,6 +855,33 @@ mod tests {
             index.catalog_digest,
             "9c644b59e38d97798e79600d77aa90314a82d461a325f48f388c35c7b7326079"
         );
+    }
+
+    #[test]
+    fn committed_catalog_exposes_validated_entries_in_id_order() {
+        let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../catalog"));
+        let catalog = load(root).expect("committed catalog must be valid");
+        let entries = catalog.entries();
+        let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "SSM-AUTH-001",
+                "SSM-IDEM-001",
+                "SSM-META-001",
+                "SSM-SEQ-001",
+                "SSM-SESS-001",
+                "SSM-TAINT-001",
+                "SSM-TAINT-002",
+            ]
+        );
+        let taint = entries
+            .iter()
+            .find(|entry| entry.id == "SSM-TAINT-001")
+            .expect("taint invariant");
+        assert_eq!(taint.oracle.as_deref(), Some("differential-judge-v1"));
+        assert_eq!(taint.seeded_faults, vec!["FAULT-TAINT-101"]);
+        assert_eq!(taint.clean_twins, vec!["CLEAN-TAINT-101"]);
     }
 
     #[test]
