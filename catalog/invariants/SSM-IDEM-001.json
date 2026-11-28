@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "SSM-IDEM-001",
+  "version": "0.1.0",
+  "title": "One valid commit records exactly one effect",
+  "class": "differential",
+  "statement": "A single valid commit request causes exactly one recorded effect for its attempt.",
+  "required_authority": "mutating",
+  "evidence_mode": "effect",
+  "result_ceiling": "pass",
+  "oracle": "http-scalar-differential-v1",
+  "probe_set": "commit-once@1",
+  "technique": null,
+  "controls": [
+    {"id": "broken-variant", "role": "detection_control"},
+    {"id": "fixed-variant", "role": "clean_control"},
+    {"id": "unrelated-attempt-zero", "role": "case_validity"}
+  ],
+  "seeded_faults": ["FAULT-IDEM-101"],
+  "clean_twins": ["CLEAN-IDEM-101"],
+  "host_requirement": "none",
+  "maturity": "implemented",
+  "anchors": ["SPEC-SMASH-001 v0.3 §7 (M3 loopback target pack)"]
+}

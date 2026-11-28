@@ -1,0 +1,82 @@
+Work in /srv/oc-projects/smash on Mode A hardening only.
+
+The existing differential, pairwise, comparison, and metamorphic system is
+already implemented. This is preservation/hardening work, not a greenfield
+implementation and not permission to begin Mode B.
+
+Read first:
+1. Any applicable AGENTS.md.
+2. llm-red-teaming-roadmap.md, section “6bis. Delivery tracks — protect
+   Mode A, then build Mode B”, especially A0–A4 and the dependency boundary.
+3. stage-5-implementation-plan.md only as untrusted historical design input;
+   several foundations and file paths it proposes already exist or are wrong.
+4. The real implementations in:
+   - smash-engine/src/differential.rs
+   - smash-engine/src/http_smoke.rs
+   - smash-engine/src/matchlog.rs
+   - smash-loop/src/metamorphic.rs
+   - smash-capstone/src/harness.rs
+   - smash-loop/src/run.rs
+
+Inspect the working tree before editing and preserve unrelated changes.
+Do not commit or otherwise mutate Git history unless explicitly requested.
+
+Execute A0 before production changes:
+- Detect the Rust toolchain without installing anything system-wide.
+- Establish current verification results using locked workspace tests,
+  formatting, Clippy, and affected host-crate checks.
+- Record exact commands and failures. “506 tests” is only a source attribute
+  count, not a prior green baseline.
+- Inventory public signatures, types, results, schema behavior, and tests
+  that Mode B hosts will depend on.
+- If Cargo remains unavailable, report the blocked verification explicitly;
+  do not claim green or make broad untestable production changes.
+
+Then implement A1–A4 in order, with tests preceding or accompanying each fix:
+1. Harden the existing shared differential core without replacing it.
+2. Exercise the actual capstone and complete loop integration, not just
+   execute_probe. Cover DifferentialDispatcher on every case round,
+   run_metamorphic, reverify_pair, new-proof verdict/proof/KillCandidate
+   mapping, reconciliation, and an expected-condition controller progression.
+3. Pin real HTTP disposition/body-limit/timeout behavior with deterministic,
+   bounded in-process tests; no external network dependency.
+4. Finish with compatibility/replay checks and a full clean verification run.
+
+Prioritize closing the missing full-loop evidence path. A generated pair with
+non-reflexive new-side proof must be observed through verdict, proof-chain,
+KillCandidate, discovery reconciliation, and confirmed ledger insertion, with
+metamorphic reverify tested through its existing allowed path.
+
+Preserve:
+- smash-engine::differential::{judge, run_case} as the single oracle.
+- satisfy public names, parameters, argument order, and result types.
+- Decision-only Mode A judging; every Mode A KILL remains ResponseOnly.
+- Existing single-winner, typed-outcome, malformed/suppressed, and replay
+  behavior.
+- Existing public host-crate surfaces, especially smash-loop, smash-capstone,
+  smash-cli, and smash-findings.
+- Offline, in-process deterministic replay and bounded test resources.
+
+Forbidden in this session:
+- Effect receipts, canary backends, effect-qualified KILLs, or finding
+  severity derived from effect evidence.
+- A second gate, judge policy, or parallel result type.
+- Transport-to-effect inference, ignored receipts, or quiescence-based
+  metamorphic closure without effects.
+- Changing defaults to enable fixtures, feature flags, live services, or
+  network requirements.
+- Renaming/changing public APIs merely for a preferred design.
+- Rewriting unrelated code or using mass rewrites. Prefer surgical edits.
+
+If preservation appears to require a public API or schema change, stop and
+explain the compatibility tradeoff before making it. If no behavioral defect
+is demonstrated, prefer regression tests over production churn.
+
+Finish with:
+- Files changed and behavioral compatibility status.
+- Exact verification commands and actual pass/fail results, with existing or
+  environmental failures distinguished from regressions.
+- The full capstone/loop behavior demonstrated by tests, including assertions
+  on observations and reconciliation, not just returned counts.
+- Confirmation that Mode A remains default/ResponseOnly and Mode B untouched.
+- A concise diff review showing no generated or unrelated files were changed.

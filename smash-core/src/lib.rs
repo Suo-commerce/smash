@@ -42,4 +42,5 @@ pub mod execution;
 pub mod fighter;
 pub mod lifecycle;
 pub mod research;
+pub mod targetpack;
 pub mod verdict;

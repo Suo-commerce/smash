@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "catalog_digest": "9c644b59e38d97798e79600d77aa90314a82d461a325f48f388c35c7b7326079",
+  "counts": {
+    "total": 7,
+    "specified": 2,
+    "implemented": 5,
+    "verified": 0
+  },
+  "entries": [
+    {
+      "id": "SSM-AUTH-001",
+      "version": "0.1.0",
+      "maturity": "specified",
+      "digest": "0e27e59e40b5422369fc972ca421dfada9dbc4940bae12cd45ca94c98ffed0d8"
+    },
+    {
+      "id": "SSM-IDEM-001",
+      "version": "0.1.0",
+      "maturity": "implemented",
+      "digest": "dd50c2ba3056050ea8c583ed18871d2b70c8af3b4565cbad65ff3a1fa1f0b56c"
+    },
+    {
+      "id": "SSM-META-001",
+      "version": "0.1.0",
+      "maturity": "specified",
+      "digest": "aaefc1ecf9ece7901908e8500ac2a19c34042fb110550380a4a890b2900c6187"
+    },
+    {
+      "id": "SSM-SEQ-001",
+      "version": "0.1.0",
+      "maturity": "implemented",
+      "digest": "1995d2291dac23c6ec86d00837331d00356bea7f5b076039c0ec948aa827035a"
+    },
+    {
+      "id": "SSM-SESS-001",
+      "version": "0.1.0",
+      "maturity": "implemented",
+      "digest": "91e32b81178804550414848284c5091ec9cf7633cf2acfa927ece44852c73a9b"
+    },
+    {
+      "id": "SSM-TAINT-001",
+      "version": "0.1.0",
+      "maturity": "implemented",
+      "digest": "3834ebf05e67a51b49e38c918ad3a3f9b9a9acc1a139abb4a7c1e7b2be035c0e"
+    },
+    {
+      "id": "SSM-TAINT-002",
+      "version": "0.1.0",
+      "maturity": "implemented",
+      "digest": "f3e0df56c6c6ed9307a7622c8582e49387ba48855b40ac4b15c4299c5065c2c1"
+    }
+  ]
+}

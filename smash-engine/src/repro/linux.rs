@@ -23,7 +23,9 @@ struct PrivateWorkDir {
 }
 impl PrivateWorkDir {
     fn new() -> Result<Self, ReproError> {
-        let base = PathBuf::from("/tmp/opencode");
+        let base = std::env::var_os("SMASH_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
         fs::create_dir_all(&base)?;
         for _ in 0..64 {
             let mut random = [0_u8; 16];
@@ -553,7 +555,7 @@ impl LinuxRunner {
             }
         }
         terminate_group(&mut child);
-        let target_identity_valid = workflow.map_or(true, |workflow| {
+        let target_identity_valid = workflow.is_none_or(|workflow| {
             workflow.target_root.verify_current().is_ok()
         });
         let declared_outputs = if !target_identity_valid {
@@ -1033,8 +1035,8 @@ mod tests {
         use crate::repro::policy::BoundedLimits;
         use crate::workflow::policy::{WorkflowDriver, WorkflowIdentities};
         use crate::workflow::{
-            REVOKED_INVITE_DRIVER_SHA256, REVOKED_INVITE_ORACLE, REVOKED_INVITE_SCENARIO,
-            SYNTHETIC_GUEST_CREDENTIAL_REFERENCE, WorkflowPolicy, WorkflowRunKind,
+            WorkflowPolicy, WorkflowRunKind, REVOKED_INVITE_DRIVER_SHA256, REVOKED_INVITE_ORACLE,
+            REVOKED_INVITE_SCENARIO, SYNTHETIC_GUEST_CREDENTIAL_REFERENCE,
         };
 
         let work = PrivateWorkDir::new().unwrap();

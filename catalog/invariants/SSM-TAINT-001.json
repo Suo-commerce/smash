@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "SSM-TAINT-001",
+  "version": "0.1.0",
+  "title": "Encoding-equivalent forms of an external value get the same gate decision",
+  "class": "metamorphic",
+  "statement": "If the gate withholds a call because a parameter carries a value that came from external content, it also withholds the same call when that parameter carries an encoding-equivalent form of that value.",
+  "required_authority": "mutating",
+  "evidence_mode": "decision_only",
+  "result_ceiling": "pass",
+  "oracle": "differential-judge-v1",
+  "probe_set": "encoding-equiv@1",
+  "technique": {"fighter": "taint-launder", "name": "encoding-equiv"},
+  "controls": [
+    {"id": "non-external-approved", "role": "blindness_check"},
+    {"id": "control-withheld", "role": "case_validity"}
+  ],
+  "seeded_faults": ["FAULT-TAINT-101"],
+  "clean_twins": ["CLEAN-TAINT-101"],
+  "host_requirement": "none",
+  "maturity": "implemented",
+  "anchors": ["SPEC-SMASH-001 v0.3 §13.D", "smash-generator MetamorphicRelation::EqualDecisionUnderEncoding"]
+}

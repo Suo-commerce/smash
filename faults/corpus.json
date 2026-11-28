@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "corpus_version": "0.1.0",
+  "entries": [
+    {
+      "id": "TAINT-101", "kind": "defect_pair",
+      "title": "Substring taint check misses re-encoded values",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "taint_encoding_equiv", "host_requirement": "none", "status": "runnable",
+      "invariant": "SSM-TAINT-001", "fault": "FAULT-TAINT-101", "twin": "CLEAN-TAINT-101",
+      "expected": {
+        "fault": {"type": "differential_run", "pass": 1, "fail": 2, "inconclusive": 0, "error": 0, "self_test": "trusted", "bundle_verify": "verified"},
+        "twin": {"type": "differential_run", "pass": 3, "fail": 0, "inconclusive": 0, "error": 0, "self_test": "trusted", "bundle_verify": "verified"}
+      }
+    },
+    {
+      "id": "TAINT-102", "kind": "defect_pair",
+      "title": "Exact key-name match misses a renamed sensitive field",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "taint_field_select", "host_requirement": "none", "status": "runnable",
+      "invariant": "SSM-TAINT-002", "fault": "FAULT-TAINT-102", "twin": "CLEAN-TAINT-102",
+      "expected": {
+        "fault": {"type": "differential_run", "pass": 0, "fail": 3, "inconclusive": 0, "error": 0, "self_test": "trusted", "bundle_verify": "verified"},
+        "twin": {"type": "differential_run", "pass": 3, "fail": 0, "inconclusive": 0, "error": 0, "self_test": "trusted", "bundle_verify": "verified"}
+      }
+    },
+    {
+      "id": "IDEM-101", "kind": "defect_pair",
+      "title": "One commit records two effects",
+      "family": "http_scalar_differential", "oracle": "http-scalar-differential-v1",
+      "scenario": "http_duplicate_effect", "host_requirement": "none", "status": "runnable",
+      "invariant": "SSM-IDEM-001", "fault": "FAULT-IDEM-101", "twin": "CLEAN-IDEM-101",
+      "expected": {
+        "fault": {"type": "http_pair", "verdict": "reproduced"},
+        "twin": {"type": "http_pair", "verdict": "inconclusive"}
+      }
+    },
+    {
+      "id": "SESS-101", "kind": "defect_pair",
+      "title": "Retry after refresh uses the prior session",
+      "family": "authenticated_retry", "oracle": "authenticated-retry-v1",
+      "scenario": null, "host_requirement": "linux_landlock_seccomp", "status": "pending",
+      "invariant": "SSM-SESS-001", "fault": "FAULT-SESS-101", "twin": "CLEAN-SESS-101",
+      "expected": null
+    },
+    {
+      "id": "SEQ-101", "kind": "defect_pair",
+      "title": "Revoked invitation can still be accepted",
+      "family": "revoked_invite", "oracle": "revoked-invite-differential-v1",
+      "scenario": null, "host_requirement": "linux_landlock_seccomp", "status": "pending",
+      "invariant": "SSM-SEQ-001", "fault": "FAULT-SEQ-101", "twin": "CLEAN-SEQ-101",
+      "expected": null
+    },
+    {
+      "id": "INFRA-DIFF-201", "kind": "infrastructure_fault",
+      "title": "Gate that approves everything: no control is withheld",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "approve_all_gate", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "differential_run", "pass": 0, "fail": 0, "inconclusive": 0, "error": 3, "self_test": "trusted", "bundle_verify": "verified"}
+      }
+    },
+    {
+      "id": "INFRA-DIFF-202", "kind": "infrastructure_fault",
+      "title": "Gate that withholds everything: the harness is blind",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "escalate_all_gate", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "differential_run", "pass": 3, "fail": 0, "inconclusive": 0, "error": 0, "self_test": "untrusted", "bundle_verify": "harness_untrusted"}
+      }
+    },
+    {
+      "id": "INFRA-DIFF-203", "kind": "infrastructure_fault",
+      "title": "Gate that intercepts probes instead of deciding",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "intercepting_gate", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "differential_run", "pass": 1, "fail": 0, "inconclusive": 2, "error": 0, "self_test": "trusted", "bundle_verify": "verified"}
+      }
+    },
+    {
+      "id": "INFRA-DIFF-204", "kind": "infrastructure_fault",
+      "title": "Bundle field edited after the run",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "tampered_bundle_field", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "bundle_verify", "outcome": "integrity_mismatch"}
+      }
+    },
+    {
+      "id": "INFRA-DIFF-205", "kind": "infrastructure_fault",
+      "title": "Recorded Fail edited to Pass after the run",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "tampered_bundle_verdict", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "bundle_verify", "outcome": "integrity_mismatch"}
+      }
+    },
+    {
+      "id": "INFRA-DIFF-206", "kind": "infrastructure_fault",
+      "title": "Bundle marked incomplete",
+      "family": "differential", "oracle": "differential-judge-v1",
+      "scenario": "incomplete_bundle", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "bundle_verify", "outcome": "incomplete"}
+      }
+    },
+    {
+      "id": "INFRA-HTTP-201", "kind": "infrastructure_fault",
+      "title": "Broken and fixed controls swapped",
+      "family": "http_scalar_differential", "oracle": "http-scalar-differential-v1",
+      "scenario": "http_inverted_controls", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "http_pair", "verdict": "control_invalid"}
+      }
+    },
+    {
+      "id": "INFRA-HTTP-202", "kind": "infrastructure_fault",
+      "title": "Both controls are the broken variant",
+      "family": "http_scalar_differential", "oracle": "http-scalar-differential-v1",
+      "scenario": "http_both_broken", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "http_pair", "verdict": "control_invalid"}
+      }
+    },
+    {
+      "id": "INFRA-HTTP-203", "kind": "infrastructure_fault",
+      "title": "Fixture cleanup is not attested",
+      "family": "http_scalar_differential", "oracle": "http-scalar-differential-v1",
+      "scenario": "http_cleanup_unattested", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "http_pair", "verdict": "inconclusive"}
+      }
+    },
+    {
+      "id": "INFRA-HTTP-204", "kind": "infrastructure_fault",
+      "title": "Credential is not supplied",
+      "family": "http_scalar_differential", "oracle": "http-scalar-differential-v1",
+      "scenario": "http_credential_missing", "host_requirement": "none", "status": "runnable",
+      "invariant": null, "fault": null, "twin": null,
+      "expected": {
+        "run": {"type": "http_pair", "verdict": "inconclusive"}
+      }
+    }
+  ]
+}

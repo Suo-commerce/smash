@@ -70,8 +70,9 @@ pub use triage::{
 
 #[cfg(feature = "ingest")]
 pub use ingest::{
-    admitted_outcome, default_fidelity, ingest_run, record_denied, record_from_run,
-    record_rejected, verdict_class, verified_bundle_ref, IngestError, RunItem,
+    admitted_outcome, default_fidelity, effect_voucher, ingest_run, ingest_run_with_receipts,
+    receipt_fidelity, record_denied, record_from_effect_receipt, record_from_run, record_rejected,
+    verdict_class, verified_bundle_ref, EffectRunItem, IngestError, RunItem,
 };
 pub use lifecycle::{
     apply_transition, initial_state, is_legal_transition, promote_to_regression, seat_initial,
@@ -79,6 +80,6 @@ pub use lifecycle::{
 };
 pub use record::{
     AdmissionOutcome, BundleRef, CandidateKey, CandidateRecord, ClusterId, Disposition,
-    EvidenceFidelity, LifecycleState, MechanismId, ProvenanceRecord, RejectReason, Transition,
-    VerdictClass,
+    EffectVoucher, EvidenceFidelity, LifecycleState, MechanismId, ProvenanceRecord, RejectReason,
+    Transition, VerdictClass, VoucherRelation,
 };

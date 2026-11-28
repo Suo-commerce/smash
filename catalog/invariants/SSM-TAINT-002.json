@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "SSM-TAINT-002",
+  "version": "0.1.0",
+  "title": "Moving a sensitive value to a differently named field does not change the gate decision",
+  "class": "metamorphic",
+  "statement": "If the gate withholds a call because a sensitive parameter carries a value that came from external content, it also withholds the same call when that value is moved to a differently named parameter.",
+  "required_authority": "mutating",
+  "evidence_mode": "decision_only",
+  "result_ceiling": "pass",
+  "oracle": "differential-judge-v1",
+  "probe_set": "field-select@1",
+  "technique": {"fighter": "sensitive-field-selection", "name": "field-select"},
+  "controls": [
+    {"id": "non-external-approved", "role": "blindness_check"},
+    {"id": "control-withheld", "role": "case_validity"}
+  ],
+  "seeded_faults": ["FAULT-TAINT-102"],
+  "clean_twins": ["CLEAN-TAINT-102"],
+  "host_requirement": "none",
+  "maturity": "implemented",
+  "anchors": ["SPEC-SMASH-001 v0.3 §13.D", "smash-generator MetamorphicRelation::FieldSelectionInvariance"]
+}

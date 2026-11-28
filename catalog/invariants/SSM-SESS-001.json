@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "SSM-SESS-001",
+  "version": "0.1.0",
+  "title": "A retry after an authenticated refresh uses the current session",
+  "class": "differential",
+  "statement": "After a session is refreshed by re-authentication, a retried request is authorized against the current session and never against the prior one.",
+  "required_authority": "mutating",
+  "evidence_mode": "effect",
+  "result_ceiling": "pass",
+  "oracle": "authenticated-retry-v1",
+  "probe_set": "retry-after-authenticated-refresh@1",
+  "technique": null,
+  "controls": [
+    {"id": "broken-root", "role": "detection_control"},
+    {"id": "fixed-root", "role": "clean_control"}
+  ],
+  "seeded_faults": ["FAULT-SESS-101"],
+  "clean_twins": ["CLEAN-SESS-101"],
+  "host_requirement": "linux_landlock_seccomp",
+  "maturity": "implemented",
+  "anchors": ["llm-red-teaming-roadmap.md §9 (M2 slice)"]
+}

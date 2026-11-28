@@ -127,7 +127,7 @@ fn main() {
             .expect("arguments are bound to the authorized token");
         let body = serde_json::to_string(&request).expect("serializable request");
 
-        println!("REQUEST  POST {}{}", target, path);
+        println!("REQUEST  POST {target}{path}");
         println!(
             "{}",
             serde_json::to_string_pretty(&request).unwrap_or_else(|_| body.clone())

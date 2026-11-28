@@ -10,6 +10,8 @@
 //!
 //! ## Responsibilities (per spec §4)
 //!
+//! - **Invariant catalog** (`catalog`) — strict validation and deterministic
+//!   indexing of the security invariants represented by versioned oracles.
 //! - **Canonicalization** (`canonical`) — the byte-exact JSON encoding of call
 //!   arguments and the [`CallKey`](smash_core::capability::CallKey)
 //!   construction. This is the highest-stakes code in the crate: its output
@@ -66,7 +68,11 @@ pub mod adapter;
 pub mod bounds;
 pub mod candidate_key;
 pub mod canonical;
+pub mod catalog;
 pub mod differential;
+pub mod effect_bundle;
+pub mod effect_case;
+pub mod evidence;
 pub mod execute;
 pub mod http;
 pub mod http_sender;

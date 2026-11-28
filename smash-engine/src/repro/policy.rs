@@ -538,7 +538,9 @@ fn variant_name(variant: ControlVariant) -> &'static str {
     }
 }
 pub(crate) fn tempfile_private(prefix: &str) -> Result<PathBuf, ReproError> {
-    let base = PathBuf::from("/tmp/opencode");
+    let base = std::env::var_os("SMASH_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     fs::create_dir_all(&base)?;
     for _ in 0..32 {
         let mut random = [0_u8; 16];
