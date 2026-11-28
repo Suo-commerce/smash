@@ -10,6 +10,10 @@
 //!   that drive `smash_generator`'s metamorphic pairs through an in-process gate
 //!   differential (`smash_engine::differential`), bridging the loop's per-entry ports to
 //!   the pair-based oracle via a shared pair-book.
+//! - [`gate_fixture`] — faithful vulnerable and fixed gates plus deliberately broken
+//!   gates used by the host-independent fault corpus.
+//! - [`corpus`] — strict loading, digesting, and validation of the fault corpus.
+//! - [`selfcheck`] — deterministic execution and reporting for `smash-selfcheck`.
 //! - The **L0 capstone** (P3 §10) lives here as an integration test: `DiscoveryRun` over
 //!   the harness against a vulnerable gate surfaces the F-B/W1 laundering class, the
 //!   findings cluster via `smash_findings`, each re-verifies offline, and flips to Pass on
@@ -19,6 +23,9 @@
 //! `smash-findings`); it is where "the whole thing runs," the application layer the spec
 //! calls `smash-loop`/**cli** (§8).
 
+pub mod corpus;
 pub mod effect_reconciliation;
+pub mod gate_fixture;
 pub mod harness;
 pub mod http_fixture;
+pub mod selfcheck;
